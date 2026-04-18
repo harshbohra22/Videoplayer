@@ -1,0 +1,937 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Video Playlist Player</title>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet" />
+  <style>
+    *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+    :root{
+      --bg:#06080e;--surface:#0c1017;--surface2:#111827;--surface3:#1a2236;
+      --border:#1e293b;--border2:#2d3b55;
+      --accent:#6366f1;--accent2:#a855f7;--accent3:#06b6d4;
+      --glow:rgba(99,102,241,.22);
+      --text:#e2e8f0;--text2:#94a3b8;--muted:#64748b;
+      --success:#34d399;--warn:#fbbf24;--err:#f87171;
+      --r:14px;
+    }
+    html,body{height:100%}
+    body{font-family:'Inter',system-ui,sans-serif;background:var(--bg);color:var(--text);overflow:hidden}
+
+    /* ── Layout ─────────────────────────────────── */
+    .app{display:flex;height:100vh;position:relative}
+
+    /* Background glow */
+    .app::before{
+      content:'';position:fixed;inset:0;pointer-events:none;z-index:0;
+      background:
+        radial-gradient(ellipse 90% 50% at 10% 0%,rgba(99,102,241,.1) 0%,transparent 55%),
+        radial-gradient(ellipse 60% 45% at 90% 100%,rgba(168,85,247,.08) 0%,transparent 50%);
+    }
+
+    /* ── Sidebar / Playlist ────────────────────── */
+    .sidebar{
+      width:320px;min-width:280px;max-width:380px;
+      background:var(--surface);border-right:1px solid var(--border);
+      display:flex;flex-direction:column;z-index:2;
+      transition:width .3s;
+    }
+    .sidebar-head{
+      padding:20px;border-bottom:1px solid var(--border);
+      display:flex;align-items:center;gap:12px;flex-shrink:0;
+    }
+    .logo{
+      width:42px;height:42px;border-radius:12px;
+      background:linear-gradient(135deg,var(--accent),var(--accent2));
+      display:flex;align-items:center;justify-content:center;font-size:18px;
+      box-shadow:0 0 28px var(--glow);
+    }
+    .sidebar-head h2{
+      font-size:1.05rem;font-weight:700;
+      background:linear-gradient(135deg,#fff 30%,var(--accent));
+      -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    }
+
+    .upload-btn{
+      margin:20px 20px 10px;padding:24px 16px;border-radius:14px;border:2px dashed var(--border);
+      background:var(--surface2);color:var(--text2);font-family:inherit;
+      cursor:pointer;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;
+      transition:all .3s;flex-shrink:0;text-align:center;position:relative;overflow:hidden;
+    }
+    .upload-btn::before {
+      content:'';position:absolute;inset:0;background:linear-gradient(180deg,transparent,rgba(99,102,241,.05));
+    }
+    .upload-btn:hover{border-color:var(--accent);color:var(--text);box-shadow:0 0 0 4px var(--glow);transform:translateY(-2px);}
+    .upload-btn.drag-over{border-color:var(--accent2);background:rgba(168,85,247,.1); transform:scale(1.02);}
+    .upload-btn .up-icon{font-size:2.2rem;display:block;margin-bottom:4px;animation:float 3s ease-in-out infinite;}
+    @keyframes float{0%,100%{transform:translateY(0)}50%{transform:translateY(-6px)}}
+    .upload-btn .up-title{font-size:1.05rem;font-weight:700;color:var(--text);}
+    .upload-btn .up-sub{font-size:.72rem;color:var(--muted);font-weight:500;line-height:1.4;}
+    #file-input{display:none}
+
+    .playlist{flex:1;overflow-y:auto;padding:12px 12px 20px;scrollbar-width:thin;scrollbar-color:var(--border) transparent}
+    .playlist::-webkit-scrollbar{width:5px}
+    .playlist::-webkit-scrollbar-thumb{background:var(--border);border-radius:4px}
+
+    .pl-empty{
+      text-align:center;color:var(--muted);font-size:.85rem;margin-top:48px;padding:0 20px;
+    }
+    .pl-empty .icon{font-size:2.5rem;margin-bottom:12px;display:block;opacity:.5}
+
+    /* Playlist item */
+    .pl-item{
+      display:flex;align-items:center;gap:12px;padding:10px 14px;border-radius:10px;
+      cursor:pointer;transition:all .2s;margin-bottom:4px;position:relative;
+      border:1px solid transparent;
+    }
+    .pl-item:hover{background:var(--surface2);border-color:var(--border)}
+    .pl-item.active{background:rgba(99,102,241,.1);border-color:rgba(99,102,241,.3)}
+    .pl-item.active::before{
+      content:'';position:absolute;left:0;top:8px;bottom:8px;width:3px;
+      background:linear-gradient(180deg,var(--accent),var(--accent2));border-radius:3px;
+    }
+    .pl-thumb{
+      width:52px;height:36px;border-radius:6px;background:var(--surface3);
+      object-fit:cover;flex-shrink:0;overflow:hidden;
+      display:flex;align-items:center;justify-content:center;font-size:14px;
+    }
+    .pl-thumb img{width:100%;height:100%;object-fit:cover}
+    .pl-info{flex:1;min-width:0}
+    .pl-name{font-size:.82rem;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .pl-meta{font-size:.7rem;color:var(--muted);margin-top:2px;display:flex;gap:8px}
+    .pl-audio-badge{
+      padding:2px 7px;border-radius:4px;font-size:.65rem;font-weight:700;
+      background:rgba(99,102,241,.12);color:var(--accent);margin-top:3px;display:inline-block;
+    }
+    .pl-remove{
+      opacity:0;width:24px;height:24px;border:none;background:rgba(248,113,113,.1);
+      color:var(--err);border-radius:6px;cursor:pointer;font-size:12px;
+      display:flex;align-items:center;justify-content:center;transition:opacity .2s;flex-shrink:0;
+    }
+    .pl-item:hover .pl-remove{opacity:1}
+    .pl-remove:hover{background:rgba(248,113,113,.2)}
+
+    .pl-count{
+      padding:14px 20px;border-top:1px solid var(--border);font-size:.75rem;
+      color:var(--muted);flex-shrink:0;text-align:center;
+    }
+
+    /* ── Main area ─────────────────────────────── */
+    .main{flex:1;display:flex;flex-direction:column;z-index:1;overflow:hidden}
+
+    /* Player */
+    .player-wrap{
+      flex:1;display:flex;align-items:center;justify-content:center;
+      background:#000;position:relative;min-height:0;
+    }
+    .player-wrap video{
+      width:100%;height:100%;object-fit:contain;
+    }
+    .player-placeholder{
+      text-align:center;color:var(--muted);
+    }
+    .player-placeholder .icon{font-size:4rem;display:block;margin-bottom:16px;opacity:.3}
+    .player-placeholder p{font-size:.95rem}
+
+    /* Controls bar */
+    .controls-bar{
+      padding:14px 24px;background:var(--surface);border-top:1px solid var(--border);
+      display:flex;align-items:center;gap:16px;flex-shrink:0;min-height:64px;
+    }
+    .now-playing{flex:1;min-width:0}
+    .now-title{font-size:.88rem;font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+    .now-detail{font-size:.72rem;color:var(--muted);margin-top:2px}
+
+    /* Audio selector inline */
+    .audio-selector { 
+      display:flex; align-items:center; gap:8px; 
+      overflow-x:auto; overflow-y:hidden; padding-bottom:4px; margin-bottom:-4px;
+      min-width:0; flex:2; justify-content:flex-start;
+    }
+    .audio-selector::-webkit-scrollbar { height: 6px; }
+    .audio-selector::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+    
+    .audio-placeholder {
+      font-size:.82rem; font-weight:600; color:var(--muted); flex-shrink:0;
+      padding:8px 16px; background:var(--surface2); border-radius:10px;
+      display:flex; align-items:center; gap:6px;
+    }
+    .audio-option {
+      display:flex; align-items:center; gap:6px; padding:6px 14px; border-radius:20px;
+      cursor:pointer; transition:all .2s; border:1px solid var(--border); background:var(--surface2);
+      color:var(--text); font-family:inherit; font-size:.8rem; font-weight:600; flex-shrink:0;
+    }
+    .audio-option:hover { background:var(--surface3); border-color:var(--border2); }
+    .audio-option.active {
+      background:rgba(99,102,241,.15); border-color:var(--accent); color:var(--accent);
+      box-shadow:0 0 12px var(--glow);
+    }
+    .audio-option .flag { font-size:1.1rem; }
+    .audio-option .codec { font-size:.65rem; color:var(--text2); font-weight:400; padding-left:8px; border-left:1px solid var(--border); margin-left:2px; }
+
+    /* Nav buttons */
+    .nav-btns{display:flex;gap:6px}
+    .nav-btn{
+      width:36px;height:36px;border:1px solid var(--border);border-radius:8px;
+      background:var(--surface2);color:var(--text);cursor:pointer;
+      display:flex;align-items:center;justify-content:center;font-size:14px;
+      transition:all .2s;
+    }
+    .nav-btn:hover:not(:disabled){border-color:var(--accent);color:var(--accent)}
+    .nav-btn:disabled{opacity:.3;cursor:default}
+
+    /* ── Responsive ────────────────────────────── */
+    @media(max-width:768px){
+      .app{flex-direction:column}
+      .sidebar{width:100%;max-width:100%;height:auto;max-height:45vh;border-right:none;border-bottom:1px solid var(--border)}
+      .player-wrap{min-height:240px}
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+  <!-- Sidebar -->
+  <div class="sidebar">
+    <div class="sidebar-head">
+      <div class="logo">🎬</div>
+      <h2>Video Playlist</h2>
+    </div>
+    <button class="upload-btn" id="upload-btn">
+      <span class="up-icon">📂</span>
+      <span class="up-title">Add Videos</span>
+      <span class="up-sub">Drop files or Click<br>MKV, MP4, WebM, AVI, MOV</span>
+    </button>
+    <input type="file" id="file-input" accept="video/*,.mkv,.mp4,.avi,.mov,.webm,.ts,.m2ts,.flv,.wmv" multiple />
+    <div class="playlist" id="playlist">
+      <div class="pl-empty" id="pl-empty">
+        <span class="icon">🎞️</span>
+        <p>No videos yet.<br>Upload MKV, MP4, or other video files to begin.</p>
+      </div>
+    </div>
+    <div class="pl-count" id="pl-count"></div>
+  </div>
+
+  <!-- Main -->
+  <div class="main">
+    <div class="player-wrap" id="player-wrap">
+      <div class="player-placeholder" id="placeholder">
+        <span class="icon">▶️</span>
+        <p>Select a video from the playlist</p>
+      </div>
+      <video id="video" style="display:none" controls></video>
+    </div>
+    <div class="controls-bar">
+      <div class="nav-btns">
+        <button class="nav-btn" id="btn-prev" title="Previous" disabled>⏮</button>
+        <button class="nav-btn" id="btn-next" title="Next" disabled>⏭</button>
+      </div>
+      <div class="now-playing">
+        <div class="now-title" id="now-title">No video selected</div>
+        <div class="now-detail" id="now-detail"></div>
+      </div>
+      <div class="audio-selector" id="audio-options">
+        <div class="audio-placeholder">🔊 No Audio Tracks</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+// ═══════════════════════════════════════════════════════════════════
+//  Language Map
+// ═══════════════════════════════════════════════════════════════════
+const L={
+  und:['Unknown','🌐'],en:['English','🇬🇧'],eng:['English','🇬🇧'],
+  hi:['Hindi','🇮🇳'],hin:['Hindi','🇮🇳'],
+  ja:['Japanese','🇯🇵'],jpn:['Japanese','🇯🇵'],
+  es:['Spanish','🇪🇸'],spa:['Spanish','🇪🇸'],
+  fr:['French','🇫🇷'],fra:['French','🇫🇷'],fre:['French','🇫🇷'],
+  de:['German','🇩🇪'],deu:['German','🇩🇪'],ger:['German','🇩🇪'],
+  ko:['Korean','🇰🇷'],kor:['Korean','🇰🇷'],
+  zh:['Chinese','🇨🇳'],chi:['Chinese','🇨🇳'],zho:['Chinese','🇨🇳'],cmn:['Mandarin','🇨🇳'],
+  ar:['Arabic','🇸🇦'],ara:['Arabic','🇸🇦'],
+  pt:['Portuguese','🇵🇹'],por:['Portuguese','🇵🇹'],
+  ru:['Russian','🇷🇺'],rus:['Russian','🇷🇺'],
+  it:['Italian','🇮🇹'],ita:['Italian','🇮🇹'],
+  ta:['Tamil','🇮🇳'],tam:['Tamil','🇮🇳'],
+  te:['Telugu','🇮🇳'],tel:['Telugu','🇮🇳'],
+  ml:['Malayalam','🇮🇳'],mal:['Malayalam','🇮🇳'],
+  kn:['Kannada','🇮🇳'],kan:['Kannada','🇮🇳'],
+  bn:['Bengali','🇧🇩'],ben:['Bengali','🇧🇩'],
+  mr:['Marathi','🇮🇳'],mar:['Marathi','🇮🇳'],
+  ur:['Urdu','🇵🇰'],urd:['Urdu','🇵🇰'],
+  pa:['Punjabi','🇮🇳'],pan:['Punjabi','🇮🇳'],
+  gu:['Gujarati','🇮🇳'],guj:['Gujarati','🇮🇳'],
+  tr:['Turkish','🇹🇷'],tur:['Turkish','🇹🇷'],
+  pl:['Polish','🇵🇱'],pol:['Polish','🇵🇱'],
+  nl:['Dutch','🇳🇱'],nld:['Dutch','🇳🇱'],
+  sv:['Swedish','🇸🇪'],swe:['Swedish','🇸🇪'],
+  th:['Thai','🇹🇭'],tha:['Thai','🇹🇭'],
+  vi:['Vietnamese','🇻🇳'],vie:['Vietnamese','🇻🇳'],
+  cs:['Czech','🇨🇿'],ces:['Czech','🇨🇿'],
+  el:['Greek','🇬🇷'],ell:['Greek','🇬🇷'],
+  he:['Hebrew','🇮🇱'],heb:['Hebrew','🇮🇱'],
+  ro:['Romanian','🇷🇴'],ron:['Romanian','🇷🇴'],
+  hu:['Hungarian','🇭🇺'],hun:['Hungarian','🇭🇺'],
+  uk:['Ukrainian','🇺🇦'],ukr:['Ukrainian','🇺🇦'],
+  da:['Danish','🇩🇰'],dan:['Danish','🇩🇰'],
+  fi:['Finnish','🇫🇮'],fin:['Finnish','🇫🇮'],
+  no:['Norwegian','🇳🇴'],nor:['Norwegian','🇳🇴'],
+};
+function lang(c){if(!c)return['Unknown','🌐'];return L[c.toLowerCase().trim()]||[c.toUpperCase(),'🔈']}
+function fmtBytes(b){if(!b)return'';const s=['B','KB','MB','GB'];const i=Math.floor(Math.log(b)/Math.log(1024));return(b/Math.pow(1024,i)).toFixed(1)+' '+s[i]}
+
+// ═══════════════════════════════════════════════════════════════════
+//  MKV EBML Parser — reads track info from Matroska containers
+// ═══════════════════════════════════════════════════════════════════
+const EBML_IDS = {
+  // Segment
+  0x18538067: 'Segment',
+  // Segment > Info
+  0x1549A966: 'Info',
+  0x4489: 'Duration',
+  0x2AD7B1: 'TimecodeScale',
+  // Segment > Tracks
+  0x1654AE6B: 'Tracks',
+  0x00AE: 'TrackEntry',
+  0x00D7: 'TrackNumber',
+  0x0083: 'TrackType',
+  0x86: 'CodecID',
+  0x22B59C: 'Language',
+  0x536E: 'Name',
+  0x23E383: 'DefaultDuration',
+  0x88: 'FlagDefault',
+  0x55AA: 'FlagForced',
+  // Audio specific
+  0x00E1: 'Audio',
+  0x00B5: 'SamplingFrequency',
+  0x9F: 'Channels',
+  0x6264: 'BitDepth',
+  // Video specific
+  0x00E0: 'Video',
+  0x00B0: 'PixelWidth',
+  0x00BA: 'PixelHeight',
+};
+
+class EBMLReader {
+  constructor(buffer) {
+    this.data = new DataView(buffer);
+    this.pos = 0;
+    this.len = buffer.byteLength;
+  }
+  readVINT() {
+    if (this.pos >= this.len) return null;
+    const first = this.data.getUint8(this.pos);
+    let width = 1;
+    let mask = 0x80;
+    while (width <= 8 && !(first & mask)) { width++; mask >>= 1; }
+    if (width > 8) return null;
+    let value = first & (mask - 1);
+    for (let i = 1; i < width; i++) {
+      if (this.pos + i >= this.len) return null;
+      value = value * 256 + this.data.getUint8(this.pos + i);
+    }
+    this.pos += width;
+    return { value, width };
+  }
+  readID() {
+    if (this.pos >= this.len) return null;
+    const first = this.data.getUint8(this.pos);
+    let width = 1;
+    let mask = 0x80;
+    while (width <= 4 && !(first & mask)) { width++; mask >>= 1; }
+    if (width > 4) return null;
+    let id = first;
+    for (let i = 1; i < width; i++) {
+      if (this.pos + i >= this.len) return null;
+      id = id * 256 + this.data.getUint8(this.pos + i);
+    }
+    this.pos += width;
+    return id;
+  }
+  readUint(size) {
+    let val = 0;
+    for (let i = 0; i < size && this.pos < this.len; i++) {
+      val = val * 256 + this.data.getUint8(this.pos++);
+    }
+    return val;
+  }
+  readFloat(size) {
+    if (size === 4) { const v = this.data.getFloat32(this.pos); this.pos += 4; return v; }
+    if (size === 8) { const v = this.data.getFloat64(this.pos); this.pos += 8; return v; }
+    return 0;
+  }
+  readString(size) {
+    let s = '';
+    for (let i = 0; i < size && this.pos < this.len; i++) {
+      const c = this.data.getUint8(this.pos++);
+      if (c === 0) { this.pos += (size - i - 1); break; }
+      s += String.fromCharCode(c);
+    }
+    return s;
+  }
+  readUTF8(size) {
+    const bytes = new Uint8Array(this.data.buffer, this.pos, Math.min(size, this.len - this.pos));
+    this.pos += size;
+    return new TextDecoder().decode(bytes).replace(/\0/g,'');
+  }
+}
+
+function parseMKVTracks(buffer) {
+  const reader = new EBMLReader(buffer);
+  const tracks = [];
+
+  function parseElement(end) {
+    while (reader.pos < end && reader.pos < reader.len) {
+      const id = reader.readID();
+      if (id === null) break;
+      const sizeVINT = reader.readVINT();
+      if (sizeVINT === null) break;
+      const size = sizeVINT.value;
+
+      // Unknown size sentinel
+      const isUnknown = size === (Math.pow(2, sizeVINT.width * 7) - 1);
+      const elemEnd = isUnknown ? end : Math.min(reader.pos + size, reader.len);
+      const name = EBML_IDS[id];
+
+      if (name === 'Segment' || name === 'Tracks' || name === 'Info') {
+        parseElement(elemEnd);
+      } else if (name === 'TrackEntry') {
+        tracks.push(parseTrackEntry(elemEnd));
+      } else {
+        reader.pos = elemEnd;
+      }
+    }
+  }
+
+  function parseTrackEntry(end) {
+    const track = { type: 0, number: 0, codecId: '', language: '', name: '', isDefault: false, isForced: false, audio: {}, video: {} };
+    while (reader.pos < end && reader.pos < reader.len) {
+      const id = reader.readID();
+      if (id === null) break;
+      const sizeVINT = reader.readVINT();
+      if (sizeVINT === null) break;
+      const size = sizeVINT.value;
+      const elemEnd = Math.min(reader.pos + size, reader.len);
+      const name = EBML_IDS[id];
+
+      switch (name) {
+        case 'TrackNumber': track.number = reader.readUint(size); break;
+        case 'TrackType':   track.type = reader.readUint(size); break;
+        case 'CodecID':     track.codecId = reader.readString(size); break;
+        case 'Language':    track.language = reader.readString(size); break;
+        case 'Name':        track.name = reader.readUTF8(size); break;
+        case 'FlagDefault': track.isDefault = reader.readUint(size) === 1; break;
+        case 'FlagForced':  track.isForced = reader.readUint(size) === 1; break;
+        case 'Audio':       track.audio = parseAudioInfo(elemEnd); break;
+        case 'Video':       track.video = parseVideoInfo(elemEnd); break;
+        default:            reader.pos = elemEnd;
+      }
+    }
+    return track;
+  }
+
+  function parseAudioInfo(end) {
+    const info = {};
+    while (reader.pos < end) {
+      const id = reader.readID();
+      if (id === null) break;
+      const sv = reader.readVINT();
+      if (sv === null) break;
+      const size = sv.value;
+      const name = EBML_IDS[id];
+      if (name === 'SamplingFrequency') info.sampleRate = reader.readFloat(size);
+      else if (name === 'Channels') info.channels = reader.readUint(size);
+      else if (name === 'BitDepth') info.bitDepth = reader.readUint(size);
+      else reader.pos += size;
+    }
+    return info;
+  }
+
+  function parseVideoInfo(end) {
+    const info = {};
+    while (reader.pos < end) {
+      const id = reader.readID();
+      if (id === null) break;
+      const sv = reader.readVINT();
+      if (sv === null) break;
+      const size = sv.value;
+      const name = EBML_IDS[id];
+      if (name === 'PixelWidth')  info.width = reader.readUint(size);
+      else if (name === 'PixelHeight') info.height = reader.readUint(size);
+      else reader.pos += size;
+    }
+    return info;
+  }
+
+  try { parseElement(reader.len); } catch(e) { console.warn('MKV parse:', e); }
+  return tracks;
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  MP4 Box Parser — reads audio tracks from MP4/MOV containers
+// ═══════════════════════════════════════════════════════════════════
+function parseMP4Tracks(buffer) {
+  const dv = new DataView(buffer);
+  const tracks = [];
+  const CONTAINER_BOXES = ['moov','trak','mdia','minf','stbl','udta','edts','mvex'];
+
+  function read4cc(offset) {
+    return String.fromCharCode(dv.getUint8(offset), dv.getUint8(offset+1), dv.getUint8(offset+2), dv.getUint8(offset+3));
+  }
+
+  function parseBoxes(start, end, parent) {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = dv.getUint32(pos);
+      const type = read4cc(pos + 4);
+      if (size === 0) size = end - pos;
+      if (size < 8 || pos + size > end) break;
+
+      if (type === 'trak') {
+        const track = { type: '', language: '', codecId: '', name: '', audio: {}, video: {}, isDefault: true };
+        parseTrak(pos + 8, pos + size, track);
+        tracks.push(track);
+      } else if (CONTAINER_BOXES.includes(type)) {
+        parseBoxes(pos + 8, pos + size, type);
+      }
+      pos += size;
+    }
+  }
+
+  function parseTrak(start, end, track) {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = dv.getUint32(pos);
+      const type = read4cc(pos + 4);
+      if (size === 0) size = end - pos;
+      if (size < 8 || pos + size > end) break;
+
+      if (type === 'tkhd') parseTkhd(pos + 8, pos + size, track);
+      else if (type === 'mdia') parseMdia(pos + 8, pos + size, track);
+      else if (type === 'edts' || type === 'udta') {}
+      pos += size;
+    }
+  }
+
+  function parseTkhd(start, end, track) {
+    if (end - start < 4) return;
+    const version = dv.getUint8(start);
+    const off = version === 1 ? 20 : 12;
+    if (start + off + 8 <= end) {
+      track.number = dv.getUint32(start + off);
+    }
+  }
+
+  function parseMdia(start, end, track) {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = dv.getUint32(pos);
+      const type = read4cc(pos + 4);
+      if (size === 0) size = end - pos;
+      if (size < 8 || pos + size > end) break;
+
+      if (type === 'mdhd') parseMdhd(pos + 8, pos + size, track);
+      else if (type === 'hdlr') parseHdlr(pos + 8, pos + size, track);
+      else if (type === 'minf') parseMinf(pos + 8, pos + size, track);
+      pos += size;
+    }
+  }
+
+  function parseMdhd(start, end, track) {
+    if (end - start < 4) return;
+    const version = dv.getUint8(start);
+    const off = version === 1 ? 24 : 16;
+    if (start + off + 2 <= end) {
+      const packed = dv.getUint16(start + off);
+      const c1 = String.fromCharCode(((packed >> 10) & 0x1F) + 0x60);
+      const c2 = String.fromCharCode(((packed >> 5) & 0x1F) + 0x60);
+      const c3 = String.fromCharCode((packed & 0x1F) + 0x60);
+      track.language = c1 + c2 + c3;
+      if (track.language === 'und') track.language = '';
+    }
+  }
+
+  function parseHdlr(start, end, track) {
+    if (end - start < 12) return;
+    const handlerType = read4cc(start + 8);
+    if (handlerType === 'soun') track.type = 'audio';
+    else if (handlerType === 'vide') track.type = 'video';
+    else if (handlerType === 'subt' || handlerType === 'sbtl' || handlerType === 'text') track.type = 'subtitle';
+  }
+
+  function parseMinf(start, end, track) {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = dv.getUint32(pos);
+      const type = read4cc(pos + 4);
+      if (size === 0) size = end - pos;
+      if (size < 8 || pos + size > end) break;
+
+      if (type === 'stbl') parseStbl(pos + 8, pos + size, track);
+      pos += size;
+    }
+  }
+
+  function parseStbl(start, end, track) {
+    let pos = start;
+    while (pos + 8 <= end) {
+      let size = dv.getUint32(pos);
+      const type = read4cc(pos + 4);
+      if (size === 0) size = end - pos;
+      if (size < 8 || pos + size > end) break;
+
+      if (type === 'stsd') parseStsd(pos + 8, pos + size, track);
+      pos += size;
+    }
+  }
+
+  function parseStsd(start, end, track) {
+    if (end - start < 8) return;
+    // skip version(4) + entry_count(4)
+    const entryStart = start + 8;
+    if (entryStart + 8 <= end) {
+      const codecFourCC = read4cc(entryStart + 4);
+      track.codecId = codecFourCC;
+      // For audio, try to read channels/sampleRate
+      if (track.type === 'audio' && entryStart + 28 + 8 <= end) {
+        const codecBoxSize = dv.getUint32(entryStart);
+        if (codecBoxSize >= 28) {
+          track.audio.channels = dv.getUint16(entryStart + 8 + 16);
+          track.audio.sampleRate = dv.getUint16(entryStart + 8 + 24);
+        }
+      }
+    }
+  }
+
+  try { parseBoxes(0, Math.min(buffer.byteLength, 50 * 1024 * 1024)); } catch(e) { console.warn('MP4 parse:', e); }
+
+  // Normalize track types
+  return tracks.filter(t => t.type).map((t, i) => ({
+    type: t.type === 'audio' ? 2 : t.type === 'video' ? 1 : 17,
+    number: t.number || i + 1,
+    language: t.language || '',
+    codecId: t.codecId || '',
+    name: t.name || '',
+    isDefault: t.isDefault,
+    isForced: false,
+    audio: t.audio,
+    video: t.video,
+  }));
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Detect file type & parse
+// ═══════════════════════════════════════════════════════════════════
+async function readHeader(file, bytes) {
+  const slice = file.slice(0, Math.min(bytes, file.size));
+  return await slice.arrayBuffer();
+}
+
+async function getTrackInfo(file) {
+  // Read first 10MB of the file (enough for metadata)
+  const headerSize = Math.min(10 * 1024 * 1024, file.size);
+  const buffer = await readHeader(file, headerSize);
+  const bytes = new Uint8Array(buffer);
+
+  // Check magic bytes
+  const isMKV = bytes[0] === 0x1A && bytes[1] === 0x45 && bytes[2] === 0xDF && bytes[3] === 0xA3;
+  const isMP4 = (bytes[4] === 0x66 && bytes[5] === 0x74 && bytes[6] === 0x79 && bytes[7] === 0x70) || // ftyp
+                (bytes[4] === 0x6D && bytes[5] === 0x6F && bytes[6] === 0x6F && bytes[7] === 0x76);    // moov
+
+  if (isMKV) {
+    return { format: 'MKV', tracks: parseMKVTracks(buffer) };
+  } else if (isMP4) {
+    return { format: 'MP4', tracks: parseMP4Tracks(buffer) };
+  }
+
+  // Fallback: rely on HTML5 audioTracks API
+  return { format: file.name.split('.').pop().toUpperCase(), tracks: [] };
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  App State
+// ═══════════════════════════════════════════════════════════════════
+const playlist = []; // { id, file, url, name, size, tracks, audioTracks, thumb }
+let activeIndex = -1;
+
+const videoEl = document.getElementById('video');
+const placeholderEl = document.getElementById('placeholder');
+const playlistEl = document.getElementById('playlist');
+const plEmptyEl = document.getElementById('pl-empty');
+const plCountEl = document.getElementById('pl-count');
+const nowTitleEl = document.getElementById('now-title');
+const nowDetailEl = document.getElementById('now-detail');
+const audioOptsEl = document.getElementById('audio-options');
+const btnPrev = document.getElementById('btn-prev');
+const btnNext = document.getElementById('btn-next');
+const uploadBtn = document.getElementById('upload-btn');
+const fileInput = document.getElementById('file-input');
+
+// ═══════════════════════════════════════════════════════════════════
+//  Add files to playlist
+// ═══════════════════════════════════════════════════════════════════
+async function addFiles(files) {
+  const valid = [...files].filter(f =>
+    f.type.startsWith('video/') || /\.(mkv|avi|ts|m2ts|flv|mov|mp4|webm|wmv|mpg|mpeg)$/i.test(f.name)
+  );
+  if (!valid.length) return;
+
+  for (const file of valid) {
+    const id = 'v' + Date.now() + Math.random().toString(36).slice(2,5);
+    const url = URL.createObjectURL(file);
+    const info = await getTrackInfo(file);
+    const audioTracks = info.tracks.filter(t => t.type === 2);
+
+    const entry = { id, file, url, name: file.name, size: file.size, format: info.format, tracks: info.tracks, audioTracks, thumb: null };
+    playlist.push(entry);
+
+    // Generate thumbnail
+    generateThumb(entry);
+  }
+
+  renderPlaylist();
+  if (activeIndex === -1 && playlist.length > 0) playVideo(0);
+  updateNav();
+}
+
+function generateThumb(entry) {
+  const v = document.createElement('video');
+  v.preload = 'metadata';
+  v.muted = true;
+  v.src = entry.url;
+  v.addEventListener('loadeddata', () => {
+    v.currentTime = Math.min(2, v.duration / 4);
+  });
+  v.addEventListener('seeked', () => {
+    const c = document.createElement('canvas');
+    c.width = 120; c.height = 68;
+    c.getContext('2d').drawImage(v, 0, 0, 120, 68);
+    entry.thumb = c.toDataURL('image/jpeg', 0.6);
+    // Update in DOM
+    const thumbEl = document.querySelector(`#${entry.id} .pl-thumb`);
+    if (thumbEl && entry.thumb) thumbEl.innerHTML = `<img src="${entry.thumb}" alt="">`;
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Render playlist
+// ═══════════════════════════════════════════════════════════════════
+function renderPlaylist() {
+  plEmptyEl.style.display = playlist.length ? 'none' : 'block';
+  plCountEl.textContent = playlist.length ? `${playlist.length} video${playlist.length > 1 ? 's' : ''} in playlist` : '';
+
+  // Build items
+  const existing = new Set([...playlistEl.querySelectorAll('.pl-item')].map(el => el.id));
+  playlist.forEach((entry, i) => {
+    if (existing.has(entry.id)) {
+      // Update active state
+      const el = document.getElementById(entry.id);
+      el.classList.toggle('active', i === activeIndex);
+      return;
+    }
+    const audioCount = entry.audioTracks.length;
+    const langTags = entry.audioTracks.map(t => {
+      const [name] = lang(t.language);
+      return name;
+    }).join(', ');
+
+    const el = document.createElement('div');
+    el.className = 'pl-item' + (i === activeIndex ? ' active' : '');
+    el.id = entry.id;
+    el.innerHTML = `
+      <div class="pl-thumb">${entry.thumb ? `<img src="${entry.thumb}" alt="">` : '🎬'}</div>
+      <div class="pl-info">
+        <div class="pl-name" title="${esc(entry.name)}">${esc(entry.name)}</div>
+        <div class="pl-meta">
+          <span>${fmtBytes(entry.size)}</span>
+          <span>${entry.format}</span>
+        </div>
+        ${audioCount > 0 ? `<span class="pl-audio-badge">🔊 ${audioCount} audio${audioCount > 1 ? 's' : ''}: ${esc(langTags)}</span>` : ''}
+      </div>
+      <button class="pl-remove" title="Remove">✕</button>
+    `;
+    el.addEventListener('click', e => {
+      if (e.target.closest('.pl-remove')) return;
+      playVideo(playlist.indexOf(entry));
+    });
+    el.querySelector('.pl-remove').addEventListener('click', e => {
+      e.stopPropagation();
+      removeVideo(playlist.indexOf(entry));
+    });
+    playlistEl.appendChild(el);
+  });
+}
+
+function esc(s) { const d = document.createElement('div'); d.textContent = s; return d.innerHTML; }
+
+// ═══════════════════════════════════════════════════════════════════
+//  Play video
+// ═══════════════════════════════════════════════════════════════════
+function playVideo(index) {
+  if (index < 0 || index >= playlist.length) return;
+  activeIndex = index;
+  const entry = playlist[index];
+
+  placeholderEl.style.display = 'none';
+  videoEl.style.display = 'block';
+  videoEl.src = entry.url;
+  videoEl.load();
+  videoEl.play().catch(() => {});
+
+  nowTitleEl.textContent = entry.name;
+  const audioCount = entry.audioTracks.length;
+  nowDetailEl.textContent = `${entry.format} · ${fmtBytes(entry.size)}` + (audioCount ? ` · ${audioCount} audio track${audioCount > 1 ? 's' : ''}` : '');
+
+  // Audio tracks
+  buildAudioMenu(entry);
+  updateNav();
+  renderPlaylist();
+
+  // Scroll to active in playlist
+  const activeEl = document.getElementById(entry.id);
+  if (activeEl) activeEl.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+
+  // Also try to use HTML5 audioTracks API once video loads
+  videoEl.onloadedmetadata = () => {
+    if (videoEl.audioTracks && videoEl.audioTracks.length > 0 && entry.audioTracks.length === 0) {
+      // Populate from HTML5 API
+      entry.audioTracks = [];
+      for (let i = 0; i < videoEl.audioTracks.length; i++) {
+        const t = videoEl.audioTracks[i];
+        entry.audioTracks.push({
+          type: 2, number: i + 1, language: t.language || '', codecId: t.kind || '',
+          name: t.label || '', isDefault: t.enabled, audio: {}
+        });
+      }
+      buildAudioMenu(entry);
+      renderPlaylist();
+    }
+  };
+}
+
+function removeVideo(index) {
+  if (index < 0 || index >= playlist.length) return;
+  const entry = playlist[index];
+  URL.revokeObjectURL(entry.url);
+  const el = document.getElementById(entry.id);
+  if (el) el.remove();
+  playlist.splice(index, 1);
+
+  if (playlist.length === 0) {
+    activeIndex = -1;
+    videoEl.style.display = 'none';
+    videoEl.src = '';
+    placeholderEl.style.display = '';
+    nowTitleEl.textContent = 'No video selected';
+    nowDetailEl.textContent = '';
+    audioOptsEl.innerHTML = '<div class="audio-placeholder">🔊 No Audio Tracks</div>';
+  } else if (index === activeIndex) {
+    playVideo(Math.min(index, playlist.length - 1));
+  } else if (index < activeIndex) {
+    activeIndex--;
+  }
+  renderPlaylist();
+  updateNav();
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Audio track inline selector
+// ═══════════════════════════════════════════════════════════════════
+function buildAudioMenu(entry) {
+  audioOptsEl.innerHTML = '';
+  if (!entry.audioTracks.length) {
+    audioOptsEl.innerHTML = '<div class="audio-placeholder">🔊 No Audio Info</div>';
+    return;
+  }
+
+  entry.audioTracks.forEach((t, i) => {
+    const [name, flag] = lang(t.language);
+    const codec = t.codecId ? t.codecId.replace('A_', '').replace('V_', '') : '';
+    const chStr = t.audio?.channels ? `${t.audio.channels}ch` : '';
+    const extras = [codec, chStr].filter(Boolean).join(' · ');
+
+    const isActive = i === 0; // default first track
+    const btn = document.createElement('button');
+    btn.className = 'audio-option' + (isActive ? ' active' : '');
+    btn.innerHTML = `
+      <span class="flag">${flag}</span>
+      <span class="lang">${esc(name)}${t.name ? ' (' + esc(t.name) + ')' : ''}</span>
+      ${extras ? `<span class="codec">${extras}</span>` : ''}
+    `;
+    btn.addEventListener('click', () => switchAudioTrack(entry, i));
+    audioOptsEl.appendChild(btn);
+  });
+}
+
+function switchAudioTrack(entry, trackIndex) {
+  // Try HTML5 audioTracks API
+  if (videoEl.audioTracks && videoEl.audioTracks.length > 0) {
+    for (let i = 0; i < videoEl.audioTracks.length; i++) {
+      videoEl.audioTracks[i].enabled = (i === trackIndex);
+    }
+  }
+
+  // Update UI
+  const opts = audioOptsEl.querySelectorAll('.audio-option');
+  opts.forEach((opt, i) => {
+    opt.classList.toggle('active', i === trackIndex);
+  });
+}
+
+// ═══════════════════════════════════════════════════════════════════
+//  Navigation
+// ═══════════════════════════════════════════════════════════════════
+function updateNav() {
+  btnPrev.disabled = activeIndex <= 0;
+  btnNext.disabled = activeIndex >= playlist.length - 1;
+}
+btnPrev.addEventListener('click', () => { if (activeIndex > 0) playVideo(activeIndex - 1); });
+btnNext.addEventListener('click', () => { if (activeIndex < playlist.length - 1) playVideo(activeIndex + 1); });
+
+// Auto-advance to next video
+videoEl.addEventListener('ended', () => {
+  if (activeIndex < playlist.length - 1) playVideo(activeIndex + 1);
+});
+
+// (Removed audio menu toggle)
+
+// ═══════════════════════════════════════════════════════════════════
+//  File handling
+// ═══════════════════════════════════════════════════════════════════
+uploadBtn.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', () => {
+  if (fileInput.files.length) addFiles(fileInput.files);
+  fileInput.value = '';
+});
+
+// Drag & drop on upload button
+uploadBtn.addEventListener('dragover', e => { e.preventDefault(); uploadBtn.classList.add('drag-over'); });
+uploadBtn.addEventListener('dragleave', () => uploadBtn.classList.remove('drag-over'));
+uploadBtn.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadBtn.classList.remove('drag-over');
+  addFiles(e.dataTransfer.files);
+});
+
+// Drag & drop on whole sidebar
+const sidebar = document.querySelector('.sidebar');
+sidebar.addEventListener('dragover', e => { e.preventDefault(); uploadBtn.classList.add('drag-over'); });
+sidebar.addEventListener('dragleave', e => { if (!sidebar.contains(e.relatedTarget)) uploadBtn.classList.remove('drag-over'); });
+sidebar.addEventListener('drop', e => {
+  e.preventDefault();
+  uploadBtn.classList.remove('drag-over');
+  addFiles(e.dataTransfer.files);
+});
+
+// Keyboard shortcuts
+document.addEventListener('keydown', e => {
+  if (e.target.tagName === 'INPUT') return;
+  if (e.key === 'ArrowLeft' && !btnPrev.disabled) playVideo(activeIndex - 1);
+  else if (e.key === 'ArrowRight' && !btnNext.disabled) playVideo(activeIndex + 1);
+  else if (e.key === ' ') { e.preventDefault(); videoEl.paused ? videoEl.play() : videoEl.pause(); }
+});
+</script>
+</body>
+</html>

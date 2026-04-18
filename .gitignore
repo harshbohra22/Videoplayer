@@ -1,0 +1,15 @@
+# Video files
+*.mp4
+*.mkv
+*.webm
+*.avi
+*.mov
+*.ts
+*.m2ts
+
+# Generated scripts
+generate.js
+create_mkv.js
+
+# Node dependencies
+node_modules/
